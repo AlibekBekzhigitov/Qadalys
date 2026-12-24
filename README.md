@@ -4,8 +4,7 @@ Multi-agent urban traffic simulation and `pygame` replay visualizer modeling int
 
 ## Demo
 
-<!-- Drag and drop sketch_replay.mp4 (or demo.gif) right here in the GitHub editor -->
-_Video replay placeholder: `data/outputs/clear_peak_seed_42/sketch_replay.mp4`_
+![Qadalys Demo](demo.gif)
 
 ## Simulation Summary Metrics
 
