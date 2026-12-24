@@ -1,0 +1,29 @@
+{
+  "run_id": "clear_peak",
+  "weather": "clear",
+  "dt_s": 1.0,
+  "timeline": {
+    "start_s": 0,
+    "warmup_end_s": 900,
+    "pre_peak_end_s": 1800,
+    "peak_end_s": 5400,
+    "end_s": 7200
+  },
+  "segments": [
+    {"seg_id": "S1", "length_m": 500, "node_id": "N1", "road_type": "two_way", "yard_inflow_per_min": 0.6},
+    {"seg_id": "S2", "length_m": 700, "node_id": "N2", "road_type": "one_way", "yard_inflow_per_min": 0.9},
+    {"seg_id": "S3", "length_m": 300, "node_id": "N3", "road_type": "two_way", "yard_inflow_per_min": 0.4},
+    {"seg_id": "S4", "length_m": 600, "node_id": "N4", "road_type": "one_way", "yard_inflow_per_min": 0.7},
+    {"seg_id": "S5", "length_m": 450, "node_id": "N5", "road_type": "two_way", "yard_inflow_per_min": 0.5},
+    {"seg_id": "S6", "length_m": 550, "node_id": "N6", "road_type": "two_way", "yard_inflow_per_min": 0.6},
+    {"seg_id": "S7", "length_m": 400, "node_id": "N7", "road_type": "avenue_exit", "yard_inflow_per_min": 0.3}
+  ],
+  "camera": {
+    "base_read_prob": 0.94,
+    "tailgate_gap_m": 5.0
+  },
+  "emergency": {
+    "spawn_prob_per_min": 0.04,
+    "yield_radius_m": 50.0
+  }
+}

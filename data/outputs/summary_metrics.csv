@@ -1,0 +1,4 @@
+run,vehicles,flagged_viol_veh,logged_viol_veh,flagged_not_logged_veh,logged_not_flagged_veh,cam_detected_vehicles,vehicle_recall_pct,flagged_detected_pct,events_total,event_detect_pct,event_occluded_pct
+clear_peak_seed_42,3160,832,832,0,0,824,99.04,99.04,4443,91.69,1.89
+clear_peak_seed_43,3215,855,855,0,0,848,99.18,99.18,4914,92.59,1.34
+clear_peak_seed_44,3095,775,775,0,0,765,98.71,98.71,4266,92.08,1.71

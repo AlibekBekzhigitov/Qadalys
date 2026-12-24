@@ -1,0 +1,392 @@
+config
+config/Scenarios
+config/Scenarios/lear_1730_1930.json
+scripts
+scripts/run_batch.py
+src
+src/analysis
+src/domain
+src/domain/codes.py
+src/domain/entities.py
+src/engine
+src/engine/step.py
+src/io
+src/io/exporter.py
+src/viz
+--- config/Scenarios/lear_1730_1930.json ---
+{
+  "run_id": "clear_peak",
+  "weather": "clear",
+  "dt_s": 1.0,
+  "timeline": {
+    "start_s": 0,
+    "warmup_end_s": 900,
+    "pre_peak_end_s": 1800,
+    "peak_end_s": 5400,
+    "end_s": 7200
+  },
+  "segments": [
+    {"seg_id": "S1", "length_m": 500, "node_id": "N1", "road_type": "two_way", "yard_inflow_per_min": 0.6},
+    {"seg_id": "S2", "length_m": 700, "node_id": "N2", "road_type": "one_way", "yard_inflow_per_min": 0.9},
+    {"seg_id": "S3", "length_m": 300, "node_id": "N3", "road_type": "two_way", "yard_inflow_per_min": 0.4},
+    {"seg_id": "S4", "length_m": 600, "node_id": "N4", "road_type": "one_way", "yard_inflow_per_min": 0.7},
+    {"seg_id": "S5", "length_m": 450, "node_id": "N5", "road_type": "two_way", "yard_inflow_per_min": 0.5},
+    {"seg_id": "S6", "length_m": 550, "node_id": "N6", "road_type": "two_way", "yard_inflow_per_min": 0.6},
+    {"seg_id": "S7", "length_m": 400, "node_id": "N7", "road_type": "avenue_exit", "yard_inflow_per_min": 0.3}
+  ],
+  "camera": {
+    "base_read_prob": 0.94,
+    "tailgate_gap_m": 5.0
+  },
+  "emergency": {
+    "spawn_prob_per_min": 0.04,
+    "yield_radius_m": 50.0
+  }
+}
+--- scripts/run_batch.py ---
+# scripts/run_batch.py
+import json
+from pathlib import Path
+from qadalys.engine.step import CorridorEngine
+from qadalys.io.exporter import export_run_csv
+
+
+def main() -> None:
+    root = Path(__file__).resolve().parents[1]
+    cfg = json.loads((root / "config/scenarios/clear_1730_1930.json").read_text(encoding="utf-8"))
+    seeds = [42, 43, 44]
+    total_steps = int(cfg["timeline"]["end_s"] / cfg["dt_s"])
+
+    for seed in seeds:
+        engine = CorridorEngine(run_id=cfg["run_id"], seed=seed, config=cfg)
+        for _ in range(total_steps):
+            engine.step()
+        out_dir = root / "data/outputs" / f"{cfg['run_id']}_seed_{seed}"
+        export_run_csv(out_dir, engine.vehicles, engine.violations)
+        print(f"seed={seed}: vehicles={len(engine.vehicles)}, violations={len(engine.violations)}")
+
+
+if __name__ == "__main__":
+    main()
+--- src/domain/codes.py ---
+# src/qadalys/domain/codes.py
+from enum import StrEnum
+
+
+class VehicleClass(StrEnum):
+    CAR = "car"
+    TRUCK = "truck"
+    BUS = "bus"
+    EMERGENCY = "emergency"
+    MOTO = "moto"
+
+
+class Phase(StrEnum):
+    WARMUP = "warmup"
+    PRE_PEAK = "pre_peak"
+    PEAK = "peak"
+    COOLDOWN = "cooldown"
+
+
+class ViolationCode(StrEnum):
+    BUS_LANE_RIDE = "BUS_LANE_RIDE"
+    BUS_LANE_SPEED = "BUS_LANE_SPEED"
+    FAKE_RIGHT_TURN = "FAKE_RIGHT_TURN"
+    SPOOF_SIGNAL = "SPOOF_SIGNAL"
+    BUS_LANE_CUT_IN = "BUS_LANE_CUT_IN"
+    BUS_LANE_EXIT_CROSS = "BUS_LANE_EXIT_CROSS"
+    RED_LIGHT_BUS_LANE_ESCAPE = "RED_LIGHT_BUS_LANE_ESCAPE"
+    BOX_BLOCKER = "BOX_BLOCKER"
+    NO_HAZARD_STOP = "NO_HAZARD_STOP"
+
+
+EXEMPT_CLASSES = {VehicleClass.BUS, VehicleClass.EMERGENCY}
+--- src/domain/entities.py ---
+# src/qadalys/domain/entities.py
+from dataclasses import dataclass, field
+from qadalys.domain.codes import Phase, VehicleClass
+
+
+@dataclass(frozen=True)
+class SegmentSpec:
+    seg_id: str
+    length_m: float
+    node_id: str
+    road_type: str
+    yard_inflow_per_min: float
+
+
+@dataclass
+class Vehicle:
+    veh_id: str
+    veh_class: VehicleClass
+    origin_type: str
+    entry_node: str
+    spawn_time_s: float
+    phase: Phase
+    seg_idx: int = 0
+    offset_m: float = 0.0
+    lane_idx: int = 0              # 0: gen_left, 1: gen_right, 2: bus_lane
+    speed_mps: float = 8.0
+    patience_s: float = 25.0
+    stopped_s: float = 0.0
+    bus_streak: int = 0
+    had_violation: bool = False
+    yield_timer_s: float = 0.0
+    exit_time_s: float | None = None
+
+    @property
+    def is_exempt(self) -> bool:
+        return self.veh_class in {VehicleClass.BUS, VehicleClass.EMERGENCY}
+
+
+@dataclass(frozen=True)
+class ViolationRecord:
+    run_id: str
+    seed: int
+    veh_id: str
+    veh_class: str
+    timestamp_s: float
+    sim_clock: str
+    seg_id: str
+    node_id: str
+    offset_m: float
+    camera_id: str
+    code: str
+    streak_len: int
+    detected_by_camera: bool
+    occluded_by_bus: bool
+
+
+@dataclass(frozen=True)
+class FrameSnapshot:
+    sim_clock: str
+    phase: str
+    vehicles: list[dict]
+    cameras: list[dict]
+--- src/engine/step.py ---
+# src/qadalys/engine/step.py
+import random
+from qadalys.domain.codes import Phase, ViolationCode, VehicleClass
+from qadalys.domain.entities import FrameSnapshot, SegmentSpec, Vehicle, ViolationRecord
+from qadalys.engine.timeline import demand_multiplier, format_clock_1730, get_phase
+
+
+class CorridorEngine:
+    def __init__(self, run_id: str, seed: int, config: dict):
+        self.run_id = run_id
+        self.seed = seed
+        self.cfg = config
+        self.rng = random.Random(seed)
+        self.segments = [SegmentSpec(**s) for s in config["segments"]]
+        self.vehicles: dict[str, Vehicle] = {}
+        self.violations: list[ViolationRecord] = []
+        self.t_s = 0.0
+        self._seq = 0
+
+    def _next_id(self) -> str:
+        self._seq += 1
+        return f"Q{self.seed}_{self._seq:06d}"
+
+    def _pick_class(self, phase: Phase) -> VehicleClass:
+        r = self.rng.random()
+        em_prob = (self.cfg["emergency"]["spawn_prob_per_min"] / 60.0) * self.cfg["dt_s"]
+        if r < em_prob:
+            return VehicleClass.EMERGENCY
+        if r < em_prob + 0.06:
+            return VehicleClass.BUS
+        if r < em_prob + 0.14:
+            return VehicleClass.TRUCK
+        if r < em_prob + 0.20:
+            return VehicleClass.MOTO
+        return VehicleClass.CAR
+
+    def _spawn_vehicles(self, phase: Phase) -> None:
+        if phase == Phase.COOLDOWN and self.rng.random() > 0.25:
+            return
+        mult = demand_multiplier(phase)
+        dt = self.cfg["dt_s"]
+
+        # Main avenue entry
+        if self.rng.random() < min(0.95, 0.45 * mult * dt):
+            vc = self._pick_class(phase)
+            v = Vehicle(
+                veh_id=self._next_id(),
+                veh_class=vc,
+                origin_type="avenue",
+                entry_node="START",
+                spawn_time_s=self.t_s,
+                phase=phase,
+                lane_idx=2 if vc in {VehicleClass.BUS, VehicleClass.EMERGENCY} else self.rng.choice([0, 1]),
+                patience_s=self.rng.uniform(15.0, 45.0),
+            )
+            self.vehicles[v.veh_id] = v
+
+        # Yard / parking / STO inflows between nodes (clear weather only)
+        for idx, seg in enumerate(self.segments):
+            p_yard = (seg.yard_inflow_per_min / 60.0) * mult * dt
+            if self.rng.random() < p_yard:
+                vc = VehicleClass.CAR
+                v = Vehicle(
+                    veh_id=self._next_id(),
+                    veh_class=vc,
+                    origin_type=f"yard_sto_{seg.seg_id}",
+                    entry_node=seg.node_id,
+                    spawn_time_s=self.t_s,
+                    phase=phase,
+                    seg_idx=idx,
+                    offset_m=self.rng.uniform(0.2, 0.7) * seg.length_m,
+                    lane_idx=2 if self.rng.random() < 0.25 else 1,
+                    patience_s=self.rng.uniform(15.0, 40.0),
+                )
+                self.vehicles[v.veh_id] = v
+
+    def _apply_emergency_wave(self) -> None:
+        radius = self.cfg["emergency"]["yield_radius_m"]
+        emergencies = [v for v in self.vehicles.values() if v.veh_class == VehicleClass.EMERGENCY and v.exit_time_s is None]
+        if not emergencies:
+            return
+        for v in self.vehicles.values():
+            if v.is_exempt or v.exit_time_s is not None:
+                continue
+            for em in emergencies:
+                if em.seg_idx == v.seg_idx and abs(em.offset_m - v.offset_m) <= radius:
+                    v.yield_timer_s = max(v.yield_timer_s, 4.0)
+                    if v.lane_idx == 2:
+                        v.lane_idx = 1
+
+    def _emit_violation(self, v: Vehicle, seg: SegmentSpec, code: ViolationCode, occluded: bool) -> None:
+        if v.is_exempt or v.yield_timer_s > 0.0:
+            return
+        v.had_violation = True
+        read_prob = self.cfg["camera"]["base_read_prob"]
+        detected = False if occluded else (self.rng.random() < read_prob)
+        self.violations.append(
+            ViolationRecord(
+                run_id=self.run_id,
+                seed=self.seed,
+                veh_id=v.veh_id,
+                veh_class=v.veh_class.value,
+                timestamp_s=self.t_s,
+                sim_clock=format_clock_1730(self.t_s),
+                seg_id=seg.seg_id,
+                node_id=seg.node_id,
+                offset_m=round(v.offset_m, 1),
+                camera_id=f"CAM_{seg.node_id}",
+                code=code.value,
+                streak_len=v.bus_streak,
+                detected_by_camera=detected,
+                occluded_by_bus=occluded,
+            )
+        )
+
+    def step(self) -> FrameSnapshot:
+        dt = self.cfg["dt_s"]
+        phase = get_phase(self.t_s, self.cfg["timeline"])
+        clock = format_clock_1730(self.t_s)
+
+        self._spawn_vehicles(phase)
+        self._apply_emergency_wave()
+
+        red_light = (int(self.t_s) % 90) < 35
+        active_buses = [v for v in self.vehicles.values() if v.veh_class == VehicleClass.BUS and v.exit_time_s is None]
+
+        for v in list(self.vehicles.values()):
+            if v.exit_time_s is not None:
+                continue
+            seg = self.segments[v.seg_idx]
+            if v.yield_timer_s > 0:
+                v.yield_timer_s = max(0.0, v.yield_timer_s - dt)
+
+            # Simple congestion speed modulated by heterogeneous segment length
+            length_factor = min(1.25, max(0.65, seg.length_m / 500.0))
+            congestion_drag = 0.45 if (phase == Phase.PEAK and v.lane_idx < 2) else 0.95
+            speed = (16.0 if v.veh_class == VehicleClass.EMERGENCY else 8.5) * congestion_drag * length_factor
+
+            if red_light and v.offset_m > seg.length_m - 25.0 and v.veh_class != VehicleClass.EMERGENCY:
+                v.speed_mps = 0.0
+                v.stopped_s += dt
+                if not v.is_exempt and v.yield_timer_s == 0.0 and v.stopped_s > v.patience_s:
+                    if self.rng.random() < 0.08:
+                        v.lane_idx = 2
+                        v.bus_streak += 1
+                        v.stopped_s = 0.0
+                        self._emit_violation(v, seg, ViolationCode.RED_LIGHT_BUS_LANE_ESCAPE, occluded=False)
+            else:
+                v.speed_mps = speed
+                v.stopped_s = 0.0
+                v.offset_m += speed * dt
+
+            # Bus lane behavior & camera occlusion check at node
+            if v.lane_idx == 2 and not v.is_exempt and v.yield_timer_s == 0.0:
+                turn_window = min(80.0, 0.25 * seg.length_m)
+                if v.offset_m < seg.length_m - turn_window and self.rng.random() < 0.015:
+                    v.bus_streak += 1
+                    occluded = any(
+                        b.seg_idx == v.seg_idx and b.lane_idx == 2 and 0 < (b.offset_m - v.offset_m) <= self.cfg["camera"]["tailgate_gap_m"]
+                        for b in active_buses
+                    )
+                    code = ViolationCode.FAKE_RIGHT_TURN if self.rng.random() < 0.35 else ViolationCode.BUS_LANE_RIDE
+                    self._emit_violation(v, seg, code, occluded=occluded)
+            else:
+                v.bus_streak = 0
+
+            # Advance across heterogeneous segments
+            if v.offset_m >= seg.length_m:
+                v.offset_m -= seg.length_m
+                v.seg_idx += 1
+                if v.seg_idx >= len(self.segments):
+                    v.exit_time_s = self.t_s
+
+        self.t_s += dt
+        snap_vehicles = [
+            {
+                "veh_id": v.veh_id,
+                "veh_class": v.veh_class.value,
+                "seg_id": self.segments[v.seg_idx].seg_id,
+                "offset_ratio": v.offset_m / self.segments[v.seg_idx].length_m,
+                "lane_idx": v.lane_idx,
+                "had_violation": v.had_violation,
+            }
+            for v in self.vehicles.values()
+            if v.exit_time_s is None
+        ]
+        snap_cams = [{"node_id": s.node_id, "seg_id": s.seg_id} for s in self.segments]
+        return FrameSnapshot(sim_clock=clock, phase=phase.value, vehicles=snap_vehicles, cameras=snap_cams)
+--- src/io/exporter.py ---
+# src/qadalys/io/exporter.py
+import csv
+from dataclasses import asdict
+from pathlib import Path
+from qadalys.domain.entities import Vehicle, ViolationRecord
+
+
+def export_run_csv(out_dir: Path, vehicles: dict[str, Vehicle], violations: list[ViolationRecord]) -> None:
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    veh_rows = [
+        {
+            "veh_id": v.veh_id,
+            "veh_class": v.veh_class.value,
+            "origin_type": v.origin_type,
+            "entry_node": v.entry_node,
+            "spawn_time_s": v.spawn_time_s,
+            "exit_time_s": v.exit_time_s,
+            "phase": v.phase.value,
+            "exempt": v.is_exempt,
+            "had_violation": v.had_violation,
+        }
+        for v in vehicles.values()
+    ]
+    with (out_dir / "vehicles.csv").open("w", newline="", encoding="utf-8") as f:
+        if veh_rows:
+            writer = csv.DictWriter(f, fieldnames=list(veh_rows[0].keys()))
+            writer.writeheader()
+            writer.writerows(veh_rows)
+
+    viol_rows = [asdict(rec) for rec in violations]
+    with (out_dir / "violations.csv").open("w", newline="", encoding="utf-8") as f:
+        if viol_rows:
+            writer = csv.DictWriter(f, fieldnames=list(viol_rows[0].keys()))
+            writer.writeheader()
+            writer.writerows(viol_rows)
