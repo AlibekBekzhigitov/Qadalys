@@ -1,29 +1,24 @@
 {
   "run_id": "clear_peak",
   "weather": "clear",
-  "dt_s": 1.0,
-  "timeline": {
-    "start_s": 0,
-    "warmup_end_s": 900,
-    "pre_peak_end_s": 1800,
-    "peak_end_s": 5400,
-    "end_s": 7200
-  },
+  "dt_s": 0.5,
+  "timeline": {"start_s": 0, "warmup_end_s": 900, "pre_peak_end_s": 1800, "peak_end_s": 5400, "end_s": 7200},
   "segments": [
-    {"seg_id": "S1", "length_m": 500, "node_id": "N1", "road_type": "two_way", "yard_inflow_per_min": 0.6},
-    {"seg_id": "S2", "length_m": 700, "node_id": "N2", "road_type": "one_way", "yard_inflow_per_min": 0.9},
-    {"seg_id": "S3", "length_m": 300, "node_id": "N3", "road_type": "two_way", "yard_inflow_per_min": 0.4},
-    {"seg_id": "S4", "length_m": 600, "node_id": "N4", "road_type": "one_way", "yard_inflow_per_min": 0.7},
-    {"seg_id": "S5", "length_m": 450, "node_id": "N5", "road_type": "two_way", "yard_inflow_per_min": 0.5},
-    {"seg_id": "S6", "length_m": 550, "node_id": "N6", "road_type": "two_way", "yard_inflow_per_min": 0.6},
-    {"seg_id": "S7", "length_m": 400, "node_id": "N7", "road_type": "avenue_exit", "yard_inflow_per_min": 0.3}
+    {"seg_id": "S1", "length_m": 500, "node_id": "N1", "yard_inflow_per_min": 0.6, "green_s": 55},
+    {"seg_id": "S2", "length_m": 700, "node_id": "N2", "yard_inflow_per_min": 0.9, "green_s": 55},
+    {"seg_id": "S3", "length_m": 300, "node_id": "N3", "yard_inflow_per_min": 0.4, "green_s": 55},
+    {"seg_id": "S4", "length_m": 600, "node_id": "N4", "yard_inflow_per_min": 0.7, "green_s": 55},
+    {"seg_id": "S5", "length_m": 450, "node_id": "N5", "yard_inflow_per_min": 0.5, "green_s": 55},
+    {"seg_id": "S6", "length_m": 550, "node_id": "N6", "yard_inflow_per_min": 0.6, "green_s": 55},
+    {"seg_id": "S7", "length_m": 400, "node_id": "N7", "yard_inflow_per_min": 0.3, "green_s": 55}
   ],
   "camera": {
     "base_read_prob": 0.94,
-    "tailgate_gap_m": 5.0
+    "variants": [["video_6m", 6.0, "video"], ["video_10m", 10.0, "video"], ["shot_6m", 6.0, "shot"], ["shot_10m", 10.0, "shot"]]
   },
-  "emergency": {
-    "spawn_prob_per_min": 0.04,
-    "yield_radius_m": 50.0
+  "model": {
+    "cycle": 90, "demand_veh_s": 0.65, "demand_scale": 1.0, "turn_share": 0.08, "pocket_m": 80.0, "box_m": 20.0,
+    "aggressive_share": 0.2, "enter_rate": 0.04, "stay_mean_s": 30.0, "box_ignore_p": 0.5,
+    "view_m": 60.0, "cam_back_m": 10.0, "cam_y": -2.0, "trigger_m": 20.0
   }
 }

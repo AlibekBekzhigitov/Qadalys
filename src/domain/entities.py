@@ -52,6 +52,10 @@ class ViolationRecord:
     streak_len: int
     detected_by_camera: bool
     occluded_by_bus: bool
+    outcome_video_6m: str = ""
+    outcome_video_10m: str = ""
+    outcome_shot_6m: str = ""
+    outcome_shot_10m: str = ""
 
 
 @dataclass(frozen=True)
