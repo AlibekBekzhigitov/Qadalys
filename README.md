@@ -2,7 +2,7 @@
 
 Agent-based microsimulation of one direction of a seven-node signalised corridor (`N1`–`N7`) in the evening peak. It models intrusions into the dedicated bus lane (`A`), box blocking, and what a roadside enforcement camera can and cannot read. The engine is pure Python; `pygame` is only needed for the visualisers.
 
-**v1.1 is a rebuilt model.** Version 1 (tag `v1`) had errors that invalidate its main spatial finding, and its numbers should not be cited. See [What was wrong in v1](#what-was-wrong-in-v1).
+**v1.1 is a rebuilt model.** Version 1 (tag `v1`, preprint [10.13140/RG.2.2.36818.18885](https://doi.org/10.13140/RG.2.2.36818.18885)) had errors that invalidate its main spatial finding, and its numbers should not be cited. See [What was wrong in v1](#what-was-wrong-in-v1).
 
 ## Demo
 
@@ -77,39 +77,3 @@ No parameter is calibrated against field data. Event counts are not predictions.
 
 ```bash
 pip install pygame numpy imageio imageio-ffmpeg pandas
-```
-
-## Usage
-
-Run from the repository root.
-
-```bash
-python scripts/run_batch.py                  # seeds 42-44
-python src/analysis/metrics.py               # summary and per-node metrics
-python scripts/run_batch.py --experiments    # 6 scenarios x 30 seeds, about 25 min
-python scripts/paper_stats.py                # statistics in the paper, about 40 min
-```
-
-Visualisers:
-
-```bash
-python scripts/watch_run.py
-python src/viz/sketch_replay.py data/outputs/clear_peak_seed_42
-```
-
-**Reproducibility:** seeds are fixed, but exact counts can differ between machines. The committed files for seeds 43 and 44 differ from a run on Linux with Python 3.12. Floating-point differences between platforms are the likely cause, though this has not been verified.
-
-## What was wrong in v1
-
-- Vehicles did not interact and drove through one another.
-- The occlusion peak at N5–N6 was an artefact; changing only the segment geometry moved it.
-- Red-light escapes could never be occluded, and the vehicle did not move.
-- `FAKE_RIGHT_TURN` was a random label with no manoeuvre.
-- Detection of about 92% came mainly from the assumed 0.94 read probability.
-- The last interval of the timeline table was 30 minutes, the others 15.
-
-## Paper and related work
-
-- Paper: [Qadalys v1.1](Qadalys_v1.1_paper.pdf)
-- [Qoyanshyq](https://github.com/AlibekBekzhigitov/Qoyanshyq): preprints [10.13140/RG.2.2.33086.24640](https://doi.org/10.13140/RG.2.2.33086.24640) and [10.13140/RG.2.2.19446.56641](https://doi.org/10.13140/RG.2.2.19446.56641)
-- [QASH Engine](https://github.com/AlibekBekzhigitov/Urban-Evasion-Simulation): preprint [10.13140/RG.2.2.20347.68646](https://doi.org/10.13140/RG.2.2.20347.68646)
